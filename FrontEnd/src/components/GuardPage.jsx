@@ -1,70 +1,143 @@
-import { useRef, useState } from "react";
-import { Camera } from "../Features/Camera";
+import { useEffect, useRef, useState } from "react";
+import { useLoaderData } from "react-router-dom";
+import { SearchRes } from "../Features/SearchRes";
 
 export const GuardPage = () => {
+  const data = useLoaderData().filter((curEle) => curEle.block);
+  
   const nameRef = useRef();
   const phoneRef = useRef();
-  const flatRef = useRef();
-  const cameraRef = useRef();
-  const [cameraOn, setCameraOn] = useState(false);
+
+  const [selectedBlock, setSelectedBlock] = useState("");
+  const [selectedFlat, setSelectedFlat] = useState("");
+
+  const blocks = [...new Set(data.map(item => item.block))];
+
+  const flatsForSelectedBlock = selectedBlock 
+    ? data.find(item => item.block === selectedBlock)?.flats || []
+    : [];
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const name = nameRef.current.value;
-    const phone_number = phoneRef.current.value;
-    const flat_number = flatRef.current.value;
-    const now = new Date();
-    const time = now.toLocaleTimeString();
-    const date = now.toLocaleDateString();
-
-    const image = cameraRef.current.getImage();
-    if (!image) {
-      alert("Please capture an image before submitting.");
+    if (!capturedImage) {
+      alert("Please capture image before submitting.");
       return;
     }
+
+    if (!selectedBlock || !selectedFlat) {
+      alert("Please select both block and flat number");
+      return;
+    }
+
+    // Format data properly before sending
+    const visitorData = {
+      name: nameRef.current.value.trim(),
+      phone: formatPhoneNumber(phoneRef.current.value),
+      block: selectedBlock,
+      flat: Number(selectedFlat), // Convert to number
+      time: new Date().toLocaleTimeString('en-IN', { hour12: false }),
+      date: formatDate(new Date()),
+    };
 
     try {
       const res = await fetch("http://localhost:5000/visitors/Add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, phone_number, flat_number, time, date, image }),
+        body: JSON.stringify(visitorData),
       });
 
-      if (res.status === 200) {
-        alert("Visitor data submitted.");
-        cameraRef.current.resetCamera(); // <-- this will restart camera after submission
+      if (res.ok) {
+        resetForm();
+        alert("Visitor Added Successfully");
       } else {
-        alert("Server error.");
+        const error = await res.json();
+        alert(error.msg || "Failed to submit visitor info");
       }
     } catch (err) {
-      console.error(err);
-      alert("Failed to submit.");
+      console.error("Submission error:", err);
+      alert("Error occurred while submitting visitor info.");
     }
   };
 
+  // Helper functions for data formatting
+  const formatPhoneNumber = (phone) => {
+    // Remove all non-digit characters
+    const digits = phone.replace(/\D/g, '');
+    // Convert to number (if needed) or keep as string
+    return digits.length <= 10 ? digits : phone;
+  };
+
+  const formatDate = (date) => {
+    return date.toISOString().split('T')[0]; // YYYY-MM-DD format
+    // Or for Indian format:
+    // return new Intl.DateTimeFormat('en-IN').format(date);
+  };
+
+  const resetForm = () => {
+    setCapturedImage(null);
+    nameRef.current.value = "";
+    phoneRef.current.value = "";
+    setSelectedBlock("");
+    setSelectedFlat("");
+  };
+
   return (
-    <div>
-      <h2 style={!cameraOn ? {} : { display: "none" }}>Visitor Details</h2>
-      <button 
-        onClick={() => setCameraOn(true)} 
-        style={!cameraOn ? {} : { display: "none" }}
-      >Click Image of the Visitor</button>
-
-       {cameraOn && <Camera ref={cameraRef}/> }
-
-      <form onSubmit={handleSubmit} style={!cameraOn ? {} : { display: "none" }}>
-        <label>Name:</label>
-        <input type="text" ref={nameRef} required />
-
-        <label>Phone:</label>
-        <input type="tel" pattern="[0-9]*" inputMode="numeric" ref={phoneRef} required />
-
-        <label>Flat:</label>
-        <input type="text" ref={flatRef} required />
-
-        <input type="submit" value="Submit" />
+    <div className="guard-page">
+      <h1>Add Visitors :</h1>
+      <form onSubmit={handleSubmit} >
+        
+        <input 
+          placeholder="Visitor Name" 
+          ref={nameRef} 
+          required 
+        />
+        
+        <input 
+          placeholder="Phone Number" 
+          ref={phoneRef} 
+          required 
+          type="tel"
+          pattern="[0-9]{10}"
+          title="10 digit phone number"
+        />
+        
+        <select
+          value={selectedBlock}
+          onChange={(e) => {
+            setSelectedBlock(e.target.value);
+            setSelectedFlat("");
+          }}
+          required
+        >
+          <option value="">Select Block</option>
+          {blocks.map((block) => (
+            <option key={block} value={block}>
+              {block}
+            </option>
+          ))}
+        </select>
+        
+        <select
+          value={selectedFlat}
+          onChange={(e) => setSelectedFlat(e.target.value)}
+          disabled={!selectedBlock}
+          required
+        >
+          <option value="">Select Flat Number</option>
+          {flatsForSelectedBlock.map((flat) => (
+            <option key={flat} value={flat}>
+              {flat}
+            </option>
+          ))}
+        </select>
+        
+        <button type="submit">Submit</button>
       </form>
+
+      <div>
+        <SearchRes />
+      </div>
     </div>
   );
 };
